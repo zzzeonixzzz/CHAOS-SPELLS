@@ -171,11 +171,11 @@ public class CHAOSSPELLS implements ModInitializer {
                                 }
                                 Spell spell = SPELLS[index];
                                 for (String command : spell.commands()) {
-                                    String targeted = command.replace("@a", target.getGameProfile().getName());
+                                    String targeted = command.replace("@a", target.getGameProfile().name());
                                     context.getSource().getServer().getCommands().performPrefixedCommand(
                                         context.getSource().getServer().createCommandSourceStack().withSuppressedOutput(), targeted);
                                 }
-                                context.getSource().sendSuccess(() -> Component.literal("§d[CHAOS SPELLS] §f" + spell.name() + " §7запущено для §e" + target.getGameProfile().getName()), false);
+                                context.getSource().sendSuccess(() -> Component.literal("§d[CHAOS SPELLS] §f" + spell.name() + " §7запущено для §e" + target.getGameProfile().name()), false);
                                 return 1;
                             })
                         )
