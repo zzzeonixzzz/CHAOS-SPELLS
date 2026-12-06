@@ -29,7 +29,6 @@ public class ChaosHud {
 
                 int minutes = secondsLeft / 60;
                 int seconds = secondsLeft % 60;
-
                 String timer = String.format("%02d:%02d", minutes, seconds);
 
                 int width = 155;
@@ -40,27 +39,35 @@ public class ChaosHud {
                 graphics.fill(x, y, x + width, y + height, 0xCC171225);
                 graphics.fill(x, y, x + width, y + 2, 0xFFAA55FF);
 
-                graphics.drawString(minecraft.font, "CHAOS SPELLS",
-                    x + 8, y + 6, 0xFFFFB8FF, true);
+                graphics.drawString(
+                    minecraft.font,
+                    "CHAOS SPELLS",
+                    x + 8, y + 6,
+                    0xFFFFB8FF,
+                    true
+                );
 
-                graphics.drawString(minecraft.font, "Следующее: " + timer,
-                    x + 8, y + 19, 0xFFFFFFFF, true);
+                graphics.drawString(
+                    minecraft.font,
+                    "Следующее: " + timer,
+                    x + 8, y + 19,
+                    0xFFFFFFFF,
+                    true
+                );
 
                 String event = lastEvent;
-                boolean shortened = false;
 
-                while (!event.isEmpty()
-                    && minecraft.font.width("Последнее: " + event + "...") > width - 16) {
-                    event = event.substring(0, event.length() - 1);
-                    shortened = true;
+                if (event.length() > 17) {
+                    event = event.substring(0, 17) + "...";
                 }
 
-                if (shortened) {
-                    event += "...";
-                }
-
-                graphics.drawString(minecraft.font, "Последнее: " + event,
-                    x + 8, y + 33, 0xFFD8C8FF, true);
+                graphics.drawString(
+                    minecraft.font,
+                    "Последнее: " + event,
+                    x + 8, y + 33,
+                    0xFFD8C8FF,
+                    true
+                );
             }
         );
     }
