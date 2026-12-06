@@ -131,7 +131,7 @@ public class CHAOSSPELLS implements ModInitializer {
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             dispatcher.register(Commands.literal("chaos")
-                .then(Commands.literal("reload").requires(source -> source.hasPermission(2)).executes(context -> {
+                .then(Commands.literal("reload").executes(context -> {
                     loadConfig();
                     ticksLeft = intervalSeconds * 20;
                     context.getSource().sendSuccess(() -> Component.literal("§d[CHAOS SPELLS] Настройки обновлены. Интервал: " + intervalSeconds + " сек."), false);
