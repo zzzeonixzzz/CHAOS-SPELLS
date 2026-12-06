@@ -4,20 +4,15 @@ package com.chaosspells.mod;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.Random;
 
 public class CHAOSSPELLS implements ModInitializer {
 
     public static final String MOD_ID = "chaos_spells";
-    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-    private static final int SPELL_INTERVAL = 20 * 60 * 2;
+    private static final int SPELL_INTERVAL = 20 * 10;
     private static int ticks = 0;
 
     private static final Random RANDOM = new Random();
@@ -26,7 +21,6 @@ public class CHAOSSPELLS implements ModInitializer {
         "Алмазный дождь",
         "Нашествие куриц",
         "Низкая гравитация",
-        "Суперкирка",
         "Скорость света",
         "Высокие прыжки",
         "Регенерация",
@@ -37,7 +31,7 @@ public class CHAOSSPELLS implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        LOGGER.info("CHAOS SPELLS запущен!");
+        System.out.println("[CHAOS SPELLS] Серверный таймер запущен!");
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             ticks++;
@@ -53,59 +47,44 @@ public class CHAOSSPELLS implements ModInitializer {
         String spell = SPELLS[RANDOM.nextInt(SPELLS.length)];
 
         server.getPlayerList().broadcastSystemMessage(
-            Component.literal("§5§l[CHAOS SPELLS] §r§dСобытие: §f" + spell + "!"),
+            Component.literal("§5§l[CHAOS SPELLS] §dСобытие: §f" + spell + "!"),
             false
         );
 
         switch (spell) {
-            case "Алмазный дождь" -> {
-                runCommand(server,
-                    "execute at @a run summon minecraft:item ~ ~10 ~ {Item:{id:\"minecraft:diamond\",count:1}}");
-            }
+            case "Алмазный дождь" ->
+                runCommand(server, "execute at @a run summon minecraft:item ~ ~10 ~ {Item:{id:\"minecraft:diamond\",count:1}}");
 
-            case "Нашествие куриц" -> {
-                for (int i = 0; i < 3; i++) {
-                    runCommand(server,
-                        "execute at @a run summon minecraft:chicken ~ ~1 ~");
-                }
-            }
+            case "Нашествие куриц" ->
+                runCommand(server, "execute at @a run summon minecraft:chicken ~ ~1 ~");
 
             case "Низкая гравитация" -> {
                 runCommand(server, "effect give @a minecraft:slow_falling 30 0 true");
                 runCommand(server, "effect give @a minecraft:jump_boost 30 2 true");
             }
 
-            case "Суперкирка" -> {
-                runCommand(server, "effect give @a minecraft:haste 30 3 true");
-            }
-
-            case "Скорость света" -> {
+            case "Скорость света" ->
                 runCommand(server, "effect give @a minecraft:speed 30 2 true");
-            }
 
-            case "Высокие прыжки" -> {
+            case "Высокие прыжки" ->
                 runCommand(server, "effect give @a minecraft:jump_boost 30 4 true");
-            }
 
-            case "Регенерация" -> {
+            case "Регенерация" ->
                 runCommand(server, "effect give @a minecraft:regeneration 30 2 true");
-            }
 
-            case "Невидимость" -> {
+            case "Невидимость" ->
                 runCommand(server, "effect give @a minecraft:invisibility 30 0 true");
-            }
 
             case "Защитный барьер" -> {
                 runCommand(server, "effect give @a minecraft:resistance 30 2 true");
                 runCommand(server, "effect give @a minecraft:absorption 30 2 true");
             }
 
-            case "Паутина" -> {
+            case "Паутина" ->
                 runCommand(server, "give @a minecraft:cobweb 4");
-            }
         }
 
-        LOGGER.info("Запущено заклинание: {}", spell);
+        System.out.println("[CHAOS SPELLS] Событие запущено: " + spell);
     }
 
     private static void runCommand(MinecraftServer server, String command) {
@@ -113,9 +92,5 @@ public class CHAOSSPELLS implements ModInitializer {
             server.createCommandSourceStack(),
             command
         );
-    }
-
-    public static Identifier id(String path) {
-        return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
 }
