@@ -13,10 +13,12 @@ public class CHAOSSPELLS implements ModInitializer {
     public static final String MOD_ID = "chaos_spells";
 
     private static final int SPELL_INTERVAL_TICKS = 20 * 60 * 2;
+    private static final int RECENT_SPELL_MEMORY = 5;
     private static final Random RANDOM = new Random();
 
     private int ticksLeft = SPELL_INTERVAL_TICKS;
-    private int lastSpellIndex = -1;
+    private int recentSpellPosition = 0;
+    private final int[] recentSpellIndices = {-1, -1, -1, -1, -1};
     private String lastEvent = "Пока нет";
 
     private record Spell(String name, String... commands) {}
@@ -113,13 +115,24 @@ public class CHAOSSPELLS implements ModInitializer {
         });
     }
 
+    private boolean wasRecentlyUsed(int index) {
+        for (int recentIndex : recentSpellIndices) {
+            if (recentIndex == index) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void launchRandomSpell(MinecraftServer server) {
         int index;
         do {
             index = RANDOM.nextInt(SPELLS.length);
-        } while (index == lastSpellIndex);
+        } while (wasRecentlyUsed(index));
 
-        lastSpellIndex = index;
+        recentSpellIndices[recentSpellPosition] = index;
+        recentSpellPosition = (recentSpellPosition + 1) % RECENT_SPELL_MEMORY;
+
         Spell spell = SPELLS[index];
         lastEvent = spell.name();
 
@@ -132,7 +145,7 @@ public class CHAOSSPELLS implements ModInitializer {
             int secondIndex;
             do {
                 secondIndex = RANDOM.nextInt(SPELLS.length - 1);
-            } while (secondIndex == lastSpellIndex);
+            } while (wasRecentlyUsed(secondIndex));
             runSpellCommands(server, SPELLS[secondIndex]);
             server.getPlayerList().broadcastSystemMessage(
                 Component.literal("§dВторое заклинание: §f" + SPELLS[secondIndex].name() + "!"),
