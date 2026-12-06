@@ -2,29 +2,44 @@ package com.chaosspells.mod;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
 import java.util.Random;
 
 public class CHAOSSPELLS implements ModInitializer {
-
     public static final String MOD_ID = "chaos_spells";
 
-    private static final int SPELL_INTERVAL_TICKS = 20 * 60 * 2;
-    private static final int RECENT_SPELL_MEMORY = 5;
     private static final Random RANDOM = new Random();
+    private static final int RECENT_MEMORY = 5;
+    private static final Path CONFIG = FabricLoader.getInstance().getConfigDir().resolve("chaos-spells.properties");
 
-    private int ticksLeft = SPELL_INTERVAL_TICKS;
-    private int recentSpellPosition = 0;
-    private final int[] recentSpellIndices = {-1, -1, -1, -1, -1};
+    private static int intervalSeconds = 120;
+    private static boolean eventsEnabled = true;
+    private static boolean counterEnabled = true;
+
+    private int ticksLeft = 2400;
+    private int recentPosition = 0;
+    private int totalEvents = 0;
+    private final int[] recentIndices = {-1, -1, -1, -1, -1};
     private String lastEvent = "Пока нет";
 
     private record Spell(String name, String... commands) {}
 
+    // 1–20: полезные события
     private static final Spell[] SPELLS = {
-        // 1–20: полезные события
         new Spell("Алмазный бонус", "give @a minecraft:diamond 3"),
         new Spell("Изумрудный бонус", "give @a minecraft:emerald 5"),
         new Spell("Золотая лихорадка", "give @a minecraft:gold_ingot 12"),
@@ -46,7 +61,7 @@ public class CHAOSSPELLS implements ModInitializer {
         new Spell("Поглощение", "effect give @a minecraft:absorption 120 2 true"),
         new Spell("Дельфинья грация", "effect give @a minecraft:dolphins_grace 120 1 true"),
 
-        // 21–40: вредные и смешные события
+        // 21–40: смешные и вредные
         new Spell("Куриный десант", "execute at @a run summon minecraft:chicken ~ ~1 ~", "execute at @a run summon minecraft:chicken ~2 ~1 ~", "execute at @a run summon minecraft:chicken ~-2 ~1 ~"),
         new Spell("Слизневый переполох", "execute at @a run summon minecraft:slime ~3 ~1 ~", "execute at @a run summon minecraft:slime ~-3 ~1 ~"),
         new Spell("Овечий парад", "execute at @a run summon minecraft:sheep ~2 ~1 ~", "execute at @a run summon minecraft:sheep ~-2 ~1 ~"),
@@ -68,7 +83,7 @@ public class CHAOSSPELLS implements ModInitializer {
         new Spell("Фантомные гости", "execute at @a run summon minecraft:phantom ~5 ~8 ~"),
         new Spell("Черепашья скорость", "effect give @a minecraft:slowness 120 2 true", "effect give @a minecraft:resistance 120 1 true"),
 
-        // 41–50: необычные события
+        // 41–60: необычные и редкие
         new Spell("Лунный прыжок", "effect give @a minecraft:jump_boost 120 4 true", "effect give @a minecraft:slow_falling 120 0 true"),
         new Spell("Золотой час", "time set day", "weather clear 120"),
         new Spell("Полночь", "time set midnight"),
@@ -79,8 +94,6 @@ public class CHAOSSPELLS implements ModInitializer {
         new Spell("Пещерное эхо", "effect give @a minecraft:night_vision 120 0 true", "effect give @a minecraft:glowing 120 0 true"),
         new Spell("Фейерверк частиц", "execute at @a run particle minecraft:happy_villager ~ ~1 ~ 1 1 1 0.1 40 force"),
         new Spell("Подарок каждому", "give @a minecraft:cake 1", "give @a minecraft:cookie 16"),
-
-        // 51–60: редкие события
         new Spell("Двойное заклинание"),
         new Spell("Метеоритный переполох", "execute at @a run summon minecraft:magma_cube ~5 ~8 ~", "execute at @a run summon minecraft:magma_cube ~-5 ~8 ~"),
         new Spell("Большое нашествие", "execute at @a run summon minecraft:ravager ~8 ~1 ~"),
@@ -90,100 +103,158 @@ public class CHAOSSPELLS implements ModInitializer {
         new Spell("Ледяное спокойствие", "effect give @a minecraft:slowness 120 0 true", "effect give @a minecraft:resistance 120 2 true", "weather rain 120"),
         new Spell("Счастливый день", "give @a minecraft:golden_apple 2", "experience add @a 20 points", "effect give @a minecraft:luck 120 2 true"),
         new Spell("Сила титана", "effect give @a minecraft:strength 120 2 true", "effect give @a minecraft:resistance 120 2 true", "effect give @a minecraft:health_boost 120 2 true"),
-        new Spell("МЕГА ХАОС", "effect give @a minecraft:speed 120 1 true", "effect give @a minecraft:jump_boost 120 2 true", "effect give @a minecraft:glowing 120 0 true", "give @a minecraft:firework_rocket 8")
+        new Spell("МЕГА ХАОС", "effect give @a minecraft:speed 120 1 true", "effect give @a minecraft:jump_boost 120 2 true", "effect give @a minecraft:glowing 120 0 true", "give @a minecraft:firework_rocket 8"),
+
+        // 61–70: эпические катастрофы
+        new Spell("Вулканическое пробуждение", "execute at @a run summon minecraft:magma_cube ~4 ~1 ~", "execute at @a run particle minecraft:lava ~ ~1 ~ 2 1 2 0.1 80 force", "effect give @a minecraft:fire_resistance 120 0 true"),
+        new Spell("Ледяная буря", "weather rain 120", "execute at @a run particle minecraft:snowflake ~ ~2 ~ 4 2 4 0.05 100 force", "effect give @a minecraft:slowness 15 0 true"),
+        new Spell("Гравитационная аномалия", "effect give @a minecraft:levitation 4 1 true", "effect give @a minecraft:slow_falling 120 0 true"),
+        new Spell("Эндер-разлом", "execute at @a run summon minecraft:endermite ~3 ~1 ~", "effect give @a minecraft:glowing 120 0 true"),
+        new Spell("Армия утопленников", "execute at @a run summon minecraft:drowned ~5 ~1 ~", "execute at @a run summon minecraft:drowned ~-5 ~1 ~"),
+        new Spell("Песчаный вихрь", "execute at @a run particle minecraft:cloud ~ ~1 ~ 3 2 3 0.2 100 force", "effect give @a minecraft:blindness 5 0 true"),
+        new Spell("Гром небес", "execute at @a run summon minecraft:lightning_bolt ~4 ~ ~", "execute at @a run summon minecraft:lightning_bolt ~-4 ~ ~"),
+        new Spell("Портал хаоса", "execute at @a run particle minecraft:reverse_portal ~ ~1 ~ 1 2 1 0.2 120 force", "effect give @a minecraft:resistance 120 0 true"),
+        new Spell("Заражённая стая", "execute at @a run summon minecraft:cave_spider ~4 ~1 ~", "execute at @a run summon minecraft:cave_spider ~-4 ~1 ~"),
+        new Spell("Радужный шторм", "weather thunder 120", "effect give @a minecraft:glowing 120 0 true", "execute at @a run particle minecraft:witch ~ ~2 ~ 2 2 2 0.1 100 force"),
+
+        // 71–80: легендарные боссы и секреты
+        new Spell("БОСС: Красный разрушитель", "execute at @a run summon minecraft:ravager ~6 ~1 ~ {CustomName:'{\"text\":\"КРАСНЫЙ РАЗРУШИТЕЛЬ\",\"color\":\"dark_red\",\"bold\":true}',CustomNameVisible:1b}", "effect give @e[type=minecraft:ravager,distance=..64] minecraft:resistance 99999 1 true", "effect give @e[type=minecraft:ravager,distance=..64] minecraft:strength 99999 1 true", "effect give @e[type=minecraft:ravager,distance=..64] minecraft:glowing 99999 0 true"),
+        new Spell("БОСС: Король слизней", "execute at @a run summon minecraft:slime ~5 ~1 ~ {Size:4,CustomName:'{\"text\":\"КОРОЛЬ СЛИЗНЕЙ\",\"color\":\"green\",\"bold\":true}',CustomNameVisible:1b}", "effect give @e[type=minecraft:slime,distance=..64] minecraft:resistance 99999 2 true", "effect give @e[type=minecraft:slime,distance=..64] minecraft:glowing 99999 0 true"),
+        new Spell("БОСС: Теневой фантом", "execute at @a run summon minecraft:phantom ~5 ~8 ~ {Size:5,CustomName:'{\"text\":\"ТЕНЕВОЙ ФАНТОМ\",\"color\":\"dark_purple\",\"bold\":true}',CustomNameVisible:1b}", "effect give @e[type=minecraft:phantom,distance=..64] minecraft:strength 99999 2 true", "effect give @e[type=minecraft:phantom,distance=..64] minecraft:glowing 99999 0 true"),
+        new Spell("СЕКРЕТ: Алмазный дождь", "give @a minecraft:diamond 12", "playsound minecraft:ui.toast.challenge_complete master @a ~ ~ ~ 1 1"),
+        new Spell("СЕКРЕТ: Золотое благословение", "give @a minecraft:gold_block 4", "effect give @a minecraft:luck 120 4 true"),
+        new Spell("СЕКРЕТ: Время остановилось", "effect give @a minecraft:slowness 8 10 true", "effect give @a minecraft:resistance 8 4 true", "particle minecraft:reverse_portal ~ ~ ~ 1 1 1 0.1 100 force"),
+        new Spell("ЛЕГЕНДА: Вторжение драконов", "execute at @a run summon minecraft:phantom ~6 ~10 ~", "execute at @a run summon minecraft:phantom ~-6 ~10 ~", "effect give @e[type=minecraft:phantom,distance=..64] minecraft:glowing 99999 0 true"),
+        new Spell("ЛЕГЕНДА: Мега-бонус", "give @a minecraft:diamond_block 2", "give @a minecraft:enchanted_golden_apple 1", "experience add @a 50 points"),
+        new Spell("ЛЕГЕНДА: Хаос-марафон", "effect give @a minecraft:speed 120 2 true", "effect give @a minecraft:jump_boost 120 3 true", "effect give @a minecraft:resistance 120 1 true", "give @a minecraft:firework_rocket 32"),
+        new Spell("СЕКРЕТ: Двойная легенда", "give @a minecraft:diamond 5", "effect give @a minecraft:strength 120 2 true", "effect give @a minecraft:glowing 120 0 true", "execute at @a run particle minecraft:totem_of_undying ~ ~1 ~ 1 1 1 0.2 100 force")
     };
 
     @Override
     public void onInitialize() {
+        loadConfig();
+        ticksLeft = intervalSeconds * 20;
         System.out.println("[CHAOS SPELLS] Загружено событий: " + SPELLS.length);
 
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+            dispatcher.register(Commands.literal("chaos")
+                .then(Commands.literal("reload")
+                    .requires(source -> source.hasPermission(2))
+                    .executes(context -> {
+                        loadConfig();
+                        ticksLeft = intervalSeconds * 20;
+                        context.getSource().sendSuccess(() -> Component.literal("§d[CHAOS SPELLS] Настройки обновлены. Следующее событие через " + intervalSeconds + " сек."), false);
+                        return 1;
+                    }))
+                .then(Commands.literal("stats")
+                    .executes(context -> {
+                        context.getSource().sendSuccess(() -> Component.literal("§d[CHAOS SPELLS] §fСобытий запущено: " + totalEvents + " §8| §fПоследнее: " + lastEvent), false);
+                        return 1;
+                    }))
+            )
+        );
+
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            if (server.getPlayerList().getPlayerCount() == 0) {
-                return;
-            }
-
+            if (!eventsEnabled || server.getPlayerList().getPlayerCount() == 0) return;
             ticksLeft--;
-
             if (ticksLeft <= 0) {
                 launchRandomSpell(server);
-                ticksLeft = SPELL_INTERVAL_TICKS;
+                ticksLeft = intervalSeconds * 20;
             }
-
-            if (ticksLeft % 20 == 0) {
-                updateActionBar(server);
-            }
+            if (counterEnabled && ticksLeft % 20 == 0) updateActionBar(server);
         });
     }
 
-    private boolean wasRecentlyUsed(int index) {
-        for (int recentIndex : recentSpellIndices) {
-            if (recentIndex == index) {
-                return true;
+    private void loadConfig() {
+        Properties properties = new Properties();
+        try {
+            Files.createDirectories(CONFIG.getParent());
+            if (Files.notExists(CONFIG)) {
+                properties.setProperty("interval-seconds", "120");
+                properties.setProperty("events-enabled", "true");
+                properties.setProperty("counter-enabled", "true");
+                try (OutputStream out = Files.newOutputStream(CONFIG)) {
+                    properties.store(out, "CHAOS SPELLS settings. Edit this file, then run /chaos reload");
+                }
             }
+            try (InputStream in = Files.newInputStream(CONFIG)) {
+                properties.load(in);
+            }
+            intervalSeconds = Math.max(10, Math.min(3600, Integer.parseInt(properties.getProperty("interval-seconds", "120").trim())));
+            eventsEnabled = Boolean.parseBoolean(properties.getProperty("events-enabled", "true").trim());
+            counterEnabled = Boolean.parseBoolean(properties.getProperty("counter-enabled", "true").trim());
+        } catch (Exception exception) {
+            intervalSeconds = 120;
+            eventsEnabled = true;
+            counterEnabled = true;
+            System.err.println("[CHAOS SPELLS] Не удалось прочитать конфиг: " + exception.getMessage());
         }
+    }
+
+    private boolean wasRecentlyUsed(int index) {
+        for (int recent : recentIndices) if (recent == index) return true;
         return false;
     }
 
-    private void launchRandomSpell(MinecraftServer server) {
-        int index;
-        do {
-            index = RANDOM.nextInt(SPELLS.length);
-        } while (wasRecentlyUsed(index));
+    private int chooseEvent() {
+        int roll = RANDOM.nextInt(100);
+        int start = roll < 60 ? 0 : roll < 85 ? 40 : roll < 97 ? 60 : 70;
+        int end = start == 0 ? 40 : start == 40 ? 60 : start == 60 ? 70 : 80;
+        List<Integer> candidates = new ArrayList<>();
+        for (int i = start; i < end; i++) if (!wasRecentlyUsed(i)) candidates.add(i);
+        if (candidates.isEmpty()) {
+            for (int i = 0; i < SPELLS.length; i++) if (!wasRecentlyUsed(i)) candidates.add(i);
+        }
+        return candidates.get(RANDOM.nextInt(candidates.size()));
+    }
 
-        recentSpellIndices[recentSpellPosition] = index;
-        recentSpellPosition = (recentSpellPosition + 1) % RECENT_SPELL_MEMORY;
+    private String rarityName(int index) {
+        if (index >= 70) return "§6§lЛЕГЕНДАРНОЕ";
+        if (index >= 60) return "§5§lЭПИЧЕСКОЕ";
+        if (index >= 40) return "§9§lРЕДКОЕ";
+        return "§aОБЫЧНОЕ";
+    }
+
+    private void launchRandomSpell(MinecraftServer server) {
+        if (SPELLS.length <= RECENT_MEMORY) return;
+        int index = chooseEvent();
+        recentIndices[recentPosition] = index;
+        recentPosition = (recentPosition + 1) % RECENT_MEMORY;
 
         Spell spell = SPELLS[index];
         lastEvent = spell.name();
+        totalEvents++;
 
         server.getPlayerList().broadcastSystemMessage(
-            Component.literal("§5§l[CHAOS SPELLS] §dСобытие: §f" + spell.name() + "!"),
+            Component.literal("§5§l[CHAOS SPELLS] " + rarityName(index) + " §8» §f" + spell.name() + "!"),
             false
         );
 
         if (index == 50) {
-            int secondIndex;
-            do {
-                secondIndex = RANDOM.nextInt(SPELLS.length - 1);
-            } while (wasRecentlyUsed(secondIndex));
-            runSpellCommands(server, SPELLS[secondIndex]);
+            int second = chooseEvent();
+            runSpellCommands(server, SPELLS[second]);
             server.getPlayerList().broadcastSystemMessage(
-                Component.literal("§dВторое заклинание: §f" + SPELLS[secondIndex].name() + "!"),
+                Component.literal("§dВторое заклинание: §f" + SPELLS[second].name() + "!"),
                 false
             );
         } else {
             runSpellCommands(server, spell);
         }
-
         System.out.println("[CHAOS SPELLS] Запущено: " + spell.name());
     }
 
     private void runSpellCommands(MinecraftServer server, Spell spell) {
-        for (String command : spell.commands()) {
-            run(server, command);
-        }
+        for (String command : spell.commands()) run(server, command);
     }
 
     private void updateActionBar(MinecraftServer server) {
-        int totalSeconds = (ticksLeft + 19) / 20;
-        int minutes = totalSeconds / 60;
-        int seconds = totalSeconds % 60;
-        String timer = String.format("%02d:%02d", minutes, seconds);
-
-        Component message = Component.literal(
-            "§dCHAOS SPELLS §8| §eСледующее: §f" + timer +
-            " §8| §dБыло: §f" + lastEvent
-        );
-
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            player.displayClientMessage(message, true);
-        }
+        int seconds = (ticksLeft + 19) / 20;
+        String timer = String.format("%02d:%02d", seconds / 60, seconds % 60);
+        Component message = Component.literal("§dCHAOS SPELLS §8| §eСледующее: §f" + timer + " §8| §dСобытий: §f" + totalEvents + " §8| §dБыло: §f" + lastEvent);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) player.displayClientMessage(message, true);
     }
 
     private void run(MinecraftServer server, String command) {
-        server.getCommands().performPrefixedCommand(
-            server.createCommandSourceStack().withSuppressedOutput(),
-            command
-        );
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command);
     }
 }
