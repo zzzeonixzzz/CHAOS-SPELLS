@@ -8,6 +8,9 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.commands.arguments.EntityArgument;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.SharedSuggestionProvider;
 
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -120,7 +123,8 @@ public class CHAOSSPELLS implements ModInitializer {
         new Spell("ЛЕГЕНДА: Вторжение драконов", "execute at @a run summon minecraft:phantom ~6 ~10 ~", "execute at @a run summon minecraft:phantom ~-6 ~10 ~", "execute as @a at @s run effect give @e[type=minecraft:phantom,distance=..64,sort=nearest,limit=2] minecraft:glowing 99999 0 true"),
         new Spell("ЛЕГЕНДА: Мега-бонус", "give @a minecraft:diamond_block 2", "give @a minecraft:enchanted_golden_apple 1", "experience add @a 50 points"),
         new Spell("ЛЕГЕНДА: Хаос-марафон", "effect give @a minecraft:speed 120 2 true", "effect give @a minecraft:jump_boost 120 3 true", "effect give @a minecraft:resistance 120 1 true", "give @a minecraft:firework_rocket 32"),
-        new Spell("СЕКРЕТ: Двойная легенда", "give @a minecraft:diamond 5", "effect give @a minecraft:strength 120 2 true", "effect give @a minecraft:glowing 120 0 true", "execute at @a run particle minecraft:totem_of_undying ~ ~1 ~ 1 1 1 0.2 100 force")
+        new Spell("СЕКРЕТ: Двойная легенда", "give @a minecraft:diamond 5", "effect give @a minecraft:strength 120 2 true", "effect give @a minecraft:glowing 120 0 true", "execute at @a run particle minecraft:totem_of_undying ~ ~1 ~ 1 1 1 0.2 100 force"),
+        new Spell("Метеоритный дождь", "execute at @a run particle minecraft:flame ~ ~12 ~ 2 1 2 0.02 35 force", "execute at @a run particle minecraft:smoke ~ ~12 ~ 2 1 2 0.02 25 force", "execute at @a run summon minecraft:falling_block ~3 ~18 ~ {BlockState:{Name:'minecraft:magma_block'},Time:1}", "execute at @a run summon minecraft:falling_block ~-3 ~18 ~ {BlockState:{Name:'minecraft:magma_block'},Time:1}", "execute at @a run summon minecraft:falling_block ~ ~20 ~ {BlockState:{Name:'minecraft:magma_block'},Time:1}")
     };
 
     @Override
@@ -141,6 +145,42 @@ public class CHAOSSPELLS implements ModInitializer {
                     context.getSource().sendSuccess(() -> Component.literal("§d[CHAOS SPELLS] Событий запущено: " + totalEvents + " §8| §fПоследнее: " + lastEvent), false);
                     return 1;
                 }))
+                .then(Commands.literal("list").executes(context -> {
+                    context.getSource().sendSuccess(() -> Component.literal("§d[CHAOS SPELLS] Выдача: /chaos give <игрок> <id>. Для метеоритов: meteor_rain"), false);
+                    for (int i = 0; i < SPELLS.length; i++) {
+                        final int number = i;
+                        context.getSource().sendSuccess(() -> Component.literal("§7event_" + number + " §8— §f" + SPELLS[number].name()), false);
+                    }
+                    return 1;
+                }))
+                .then(Commands.literal("give")
+                    .then(Commands.argument("player", EntityArgument.player())
+                        .then(Commands.argument("event", StringArgumentType.word())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                java.util.stream.IntStream.range(0, SPELLS.length).mapToObj(i -> "event_" + i).toList(), builder))
+                            .executes(context -> {
+                                ServerPlayer target = EntityArgument.getPlayer(context, "player");
+                                String id = StringArgumentType.getString(context, "event");
+                                int index = id.equalsIgnoreCase("meteor_rain") ? SPELLS.length - 1 : -1;
+                                if (id.startsWith("event_")) {
+                                    try { index = Integer.parseInt(id.substring(6)); } catch (NumberFormatException ignored) {}
+                                }
+                                if (index < 0 || index >= SPELLS.length) {
+                                    context.getSource().sendFailure(Component.literal("§cНеизвестное событие. Используй /chaos list"));
+                                    return 0;
+                                }
+                                Spell spell = SPELLS[index];
+                                for (String command : spell.commands()) {
+                                    String targeted = command.replace("@a", target.getGameProfile().getName());
+                                    context.getSource().getServer().getCommands().performPrefixedCommand(
+                                        context.getSource().getServer().createCommandSourceStack().withSuppressedOutput(), targeted);
+                                }
+                                context.getSource().sendSuccess(() -> Component.literal("§d[CHAOS SPELLS] §f" + spell.name() + " §7запущено для §e" + target.getGameProfile().getName()), false);
+                                return 1;
+                            })
+                        )
+                    )
+                )
             )
         );
 
@@ -189,7 +229,7 @@ public class CHAOSSPELLS implements ModInitializer {
     private int chooseEvent() {
         int roll = RANDOM.nextInt(100);
         int start = roll < 60 ? 0 : roll < 85 ? 40 : roll < 97 ? 60 : 70;
-        int end = start == 0 ? 40 : start == 40 ? 60 : start == 60 ? 70 : 80;
+        int end = start == 0 ? 40 : start == 40 ? 60 : start == 60 ? 70 : SPELLS.length;
         List<Integer> candidates = new ArrayList<>();
         for (int i = start; i < end; i++) if (!wasRecentlyUsed(i)) candidates.add(i);
         if (candidates.isEmpty()) for (int i = 0; i < SPELLS.length; i++) if (!wasRecentlyUsed(i)) candidates.add(i);
