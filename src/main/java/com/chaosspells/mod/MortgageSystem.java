@@ -291,7 +291,7 @@ public final class MortgageSystem {
             String messages = """
                 {front_text:{messages:['{"text":"ЧАСТНАЯ СОБСТВЕННОСТЬ"}','{"text":"Владелец: %s"}','{"text":"Ипотека: АКТИВНА"}','{"text":"Платёж: 3 алмаза"}']}}
                 """.formatted(home.ownerName);
-            runDataCommand(player.getServer(), sign, messages);
+            runDataCommand(((ServerLevel) player.level()).getServer(), sign, messages);
         } else {
             player.sendSystemMessage(Component.literal("§eНе удалось поставить табличку автоматически. Участок всё равно зарегистрирован."));
         }
