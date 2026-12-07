@@ -68,11 +68,11 @@ public final class MortgageSystem {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             saveFile = server.getWorldPath(LevelResource.ROOT).resolve("chaos-spells-homes.properties");
             load();
-            spawnBanker(server);
         });
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer player = handler.player;
+            spawnBanker(server, player);
             player.sendSystemMessage(Component.literal("§d§lCHAOS SPELLS — ПАМЯТКА НОВИЧКА"));
             player.sendSystemMessage(Component.literal("§fСобытия происходят автоматически. Команды: §e/chaos list §f— список, §e/chaos stats §f— статистика."));
             player.sendSystemMessage(Component.literal("§6БАНК И ИПОТЕКА: §e/chaos home claim §f— оформить дом (3 алмаза)."));
@@ -127,12 +127,11 @@ public final class MortgageSystem {
         ServerTickEvents.END_SERVER_TICK.register(MortgageSystem::tick);
     }
 
-    private static void spawnBanker(MinecraftServer server) {
-        BlockPos spawn = new BlockPos(server.getWorldData().getXSpawn(), server.getWorldData().getYSpawn(), server.getWorldData().getZSpawn());
-        String command = "execute positioned " + spawn.getX() + " " + spawn.getY() + " " + spawn.getZ()
+    private static void spawnBanker(MinecraftServer server, ServerPlayer player) {
+        String command = "execute at " + player.getGameProfile().name()
             + " unless entity @e[type=minecraft:villager,tag=chaos_banker,distance=..16] run summon minecraft:villager ~ ~ ~ "
-            + "{Tags:[\"chaos_banker\"],NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,"
-            + "CustomName:'{\"text\":\"БАНКИР\",\"color\":\"gold\",\"bold\":true}',CustomNameVisible:1b}";
+            + "{Tags:[\\"chaos_banker\\"],NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,"
+            + "CustomName:'{\\"text\\":\\"БАНКИР\\",\\"color\\":\\"gold\\",\\"bold\\":true}',CustomNameVisible:1b}";
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
     }
 
@@ -176,11 +175,11 @@ public final class MortgageSystem {
             return 0;
         }
         takeDiamonds(player, amount);
-        ServerLevel level = findLevel(player.getServer(), home.dimension);
+        ServerLevel level = findLevel(((ServerLevel) player.level()).getServer(), home.dimension);
         long now = level == null ? player.level().getGameTime() : level.getGameTime();
         home.stage = 0;
         home.due = now + PERIOD_TICKS;
-        updateOwnerSign(player.server, home, "АКТИВНА", PAYMENTS[0]);
+        updateOwnerSign(((ServerLevel) player.level()).getServer(), home, "АКТИВНА", PAYMENTS[0]);
         save();
         player.sendSystemMessage(Component.literal("§aПлатёж " + amount + " алмазов принят банком! Следующий срок через 20 минут."));
         return Command.SINGLE_SUCCESS;
@@ -274,7 +273,7 @@ public final class MortgageSystem {
     }
 
     private static boolean isProtected(ServerPlayer player, BlockPos pos) {
-        String dimension = player.level().dimension().location().toString();
+        String dimension = player.level().dimension().toString();
         for (Home home : HOMES) {
             if (!home.dimension.equals(dimension)) continue;
             if (player.getUUID().equals(home.owner)) continue;
