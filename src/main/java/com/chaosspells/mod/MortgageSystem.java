@@ -128,7 +128,7 @@ public final class MortgageSystem {
     }
 
     private static void spawnBanker(MinecraftServer server) {
-        BlockPos spawn = server.overworld().getSharedSpawnPos();
+        BlockPos spawn = new BlockPos(server.getWorldData().getXSpawn(), server.getWorldData().getYSpawn(), server.getWorldData().getZSpawn());
         String command = "execute positioned " + spawn.getX() + " " + spawn.getY() + " " + spawn.getZ()
             + " unless entity @e[type=minecraft:villager,tag=chaos_banker,distance=..16] run summon minecraft:villager ~ ~ ~ "
             + "{Tags:[\"chaos_banker\"],NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,"
@@ -146,7 +146,7 @@ public final class MortgageSystem {
             return 0;
         }
         BlockPos pos = player.blockPosition();
-        String dimension = player.level().dimension().location().toString();
+        String dimension = player.level().dimension().toString();
         for (Home other : HOMES) {
             if (other.dimension.equals(dimension) && horizontalDistanceSquared(other.x, other.z, pos.getX(), pos.getZ()) < 18 * 18) {
                 player.sendSystemMessage(Component.literal("§cУчасток пересекается с домом игрока " + other.ownerName + ". Найди другое место."));
@@ -176,7 +176,7 @@ public final class MortgageSystem {
             return 0;
         }
         takeDiamonds(player, amount);
-        ServerLevel level = findLevel(player.server, home.dimension);
+        ServerLevel level = findLevel(player.getServer(), home.dimension);
         long now = level == null ? player.level().getGameTime() : level.getGameTime();
         home.stage = 0;
         home.due = now + PERIOD_TICKS;
@@ -286,13 +286,13 @@ public final class MortgageSystem {
 
     private static void placeOwnerSign(ServerPlayer player, Home home) {
         BlockPos sign = player.blockPosition();
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = (ServerLevel) player.level();
         if (level.getBlockState(sign).isAir() && level.getBlockState(sign.below()).isSolid()) {
             level.setBlock(sign, Blocks.OAK_SIGN.defaultBlockState(), 3);
             String messages = """
                 {front_text:{messages:['{"text":"ЧАСТНАЯ СОБСТВЕННОСТЬ"}','{"text":"Владелец: %s"}','{"text":"Ипотека: АКТИВНА"}','{"text":"Платёж: 3 алмаза"}']}}
                 """.formatted(home.ownerName);
-            runDataCommand(player.server, sign, messages);
+            runDataCommand(player.getServer(), sign, messages);
         } else {
             player.sendSystemMessage(Component.literal("§eНе удалось поставить табличку автоматически. Участок всё равно зарегистрирован."));
         }
@@ -336,7 +336,7 @@ public final class MortgageSystem {
 
     private static ServerLevel findLevel(MinecraftServer server, String dimension) {
         for (ServerLevel level : server.getAllLevels()) {
-            if (level.dimension().location().toString().equals(dimension)) return level;
+            if (level.dimension().toString().equals(dimension)) return level;
         }
         return null;
     }
