@@ -134,12 +134,10 @@ public final class MortgageSystem {
 
     private static void spawnBanker(MinecraftServer server) {
         ServerLevel level = server.overworld();
-        int spawnX = level.getLevelData().getXSpawn();
-        int spawnY = level.getLevelData().getYSpawn();
-        int spawnZ = level.getLevelData().getZSpawn();
-        double x = spawnX + 0.5;
-        double y = spawnY + 1.0;
-        double z = spawnZ + 0.5;
+        BlockPos spawn = level.getRespawnData().pos();
+        double x = spawn.getX() + 0.5;
+        double y = spawn.getY() + 1.0;
+        double z = spawn.getZ() + 0.5;
         String command = "execute in minecraft:overworld positioned " + x + " " + y + " " + z
             + " unless entity @e[type=minecraft:villager,tag=chaos_banker,distance=..128]"
             + " run summon minecraft:villager ~ ~ ~ {Tags:[\"chaos_banker\"],NoAI:1b,Invulnerable:1b,"
