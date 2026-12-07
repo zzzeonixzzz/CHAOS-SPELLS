@@ -289,7 +289,9 @@ public final class MortgageSystem {
         ServerLevel level = player.serverLevel();
         if (level.getBlockState(sign).isAir() && level.getBlockState(sign.below()).isSolid()) {
             level.setBlock(sign, Blocks.OAK_SIGN.defaultBlockState(), 3);
-            String messages = "{front_text:{messages:['{\\"text\\":\\"ЧАСТНАЯ СОБСТВЕННОСТЬ\\"}','{\\"text\\":\\"Владелец: " + home.ownerName + "\\"}','{\\"text\\":\\"Ипотека: АКТИВНА\\"}','{\\"text\\":\\"Платёж: 3 алмаза\\"}']}}";
+            String messages = """
+                {front_text:{messages:['{"text":"ЧАСТНАЯ СОБСТВЕННОСТЬ"}','{"text":"Владелец: %s"}','{"text":"Ипотека: АКТИВНА"}','{"text":"Платёж: 3 алмаза"}']}}
+                """.formatted(home.ownerName);
             runDataCommand(player.server, sign, messages);
         } else {
             player.sendSystemMessage(Component.literal("§eНе удалось поставить табличку автоматически. Участок всё равно зарегистрирован."));
@@ -298,7 +300,9 @@ public final class MortgageSystem {
 
     private static void updateOwnerSign(MinecraftServer server, Home home, String state, int amount) {
         BlockPos sign = new BlockPos(home.x, home.y, home.z);
-        String messages = "{front_text:{messages:['{\\"text\\":\\"ЧАСТНАЯ СОБСТВЕННОСТЬ\\"}','{\\"text\\":\\"Владелец: " + home.ownerName + "\\"}','{\\"text\\":\\"Ипотека: " + state + "\\"}','{\\"text\\":\\"Платёж: " + amount + " алмаза\\"}']}}";
+        String messages = """
+            {front_text:{messages:['{"text":"ЧАСТНАЯ СОБСТВЕННОСТЬ"}','{"text":"Владелец: %s"}','{"text":"Ипотека: %s"}','{"text":"Платёж: %s алмаза"}']}}
+            """.formatted(home.ownerName, state, amount);
         runDataCommand(server, sign, messages);
     }
 
