@@ -130,6 +130,7 @@ public class CHAOSSPELLS implements ModInitializer {
     @Override
     public void onInitialize() {
         loadConfig();
+        MortgageSystem.init();
         ticksLeft = intervalSeconds * 20;
         System.out.println("[CHAOS SPELLS] Загружено событий: " + SPELLS.length);
 
