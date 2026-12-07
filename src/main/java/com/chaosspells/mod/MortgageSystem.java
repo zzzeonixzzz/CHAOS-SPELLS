@@ -45,6 +45,7 @@ public final class MortgageSystem {
     private static final int[] PAYMENTS = {3, 5, 10, 20, 30};
     private static final List<Home> HOMES = new ArrayList<>();
     private static final Map<UUID, ArrayDeque<BlockPos>> DEMOLITION = new HashMap<>();
+    private static final Map<UUID, String> DEMOLITION_DIMENSIONS = new HashMap<>();
     private static Path saveFile;
 
     private static final class Home {
@@ -241,7 +242,10 @@ public final class MortgageSystem {
                 }
             }
         }
-        if (!queue.isEmpty()) DEMOLITION.put(home.owner, queue);
+        if (!queue.isEmpty()) {
+            DEMOLITION.put(home.owner, queue);
+            DEMOLITION_DIMENSIONS.put(home.owner, home.dimension);
+        }
         save();
     }
 
@@ -249,19 +253,23 @@ public final class MortgageSystem {
         Iterator<Map.Entry<UUID, ArrayDeque<BlockPos>>> iterator = DEMOLITION.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<UUID, ArrayDeque<BlockPos>> entry = iterator.next();
-            Home marker = null;
-            // Each tick removes only a few blocks so the world does not freeze.
+            // Each tick removes only a few blocks in the original home dimension.
             ArrayDeque<BlockPos> queue = entry.getValue();
+            ServerLevel level = findLevel(server, DEMOLITION_DIMENSIONS.get(entry.getKey()));
             int removed = 0;
-            for (ServerLevel level : server.getAllLevels()) {
+            if (level != null) {
                 while (!queue.isEmpty() && removed < 4) {
                     BlockPos pos = queue.removeFirst();
                     if (!level.getBlockState(pos).isAir()) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
                     removed++;
                 }
-                if (removed >= 4) break;
+            } else {
+                queue.clear();
             }
-            if (queue.isEmpty()) iterator.remove();
+            if (queue.isEmpty()) {
+                DEMOLITION_DIMENSIONS.remove(entry.getKey());
+                iterator.remove();
+            }
         }
     }
 
