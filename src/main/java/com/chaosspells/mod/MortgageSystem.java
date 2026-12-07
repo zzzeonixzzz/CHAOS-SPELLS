@@ -128,10 +128,9 @@ public final class MortgageSystem {
     }
 
     private static void spawnBanker(MinecraftServer server, ServerPlayer player) {
-        String command = "execute unless entity @e[type=minecraft:villager,tag=chaos_banker] run execute at " + player.getGameProfile().name()
-            + " run summon minecraft:villager ~ ~ ~ "
-            + "{Tags:[\\"chaos_banker\\"],NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,"
-            + "CustomName:'{\\"text\\":\\"БАНКИР\\",\\"color\\":\\"gold\\",\\"bold\\":true}',CustomNameVisible:1b}";
+        String command = """
+            execute unless entity @e[type=minecraft:villager,tag=chaos_banker] run execute at %s run summon minecraft:villager ~ ~ ~ {Tags:["chaos_banker"],NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,CustomName:'{"text":"БАНКИР","color":"gold","bold":true}',CustomNameVisible:1b}
+            """.formatted(player.getGameProfile().name());
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
     }
 
