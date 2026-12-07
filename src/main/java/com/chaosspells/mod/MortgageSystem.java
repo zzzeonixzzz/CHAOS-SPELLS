@@ -72,7 +72,12 @@ public final class MortgageSystem {
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer player = handler.player;
-            spawnBanker(server, player);
+            spawnBanker(server);
+            Home existingHome = findHome(player.getUUID());
+            if (existingHome != null) {
+                ServerLevel homeLevel = findLevel(server, existingHome.dimension);
+                if (homeLevel != null) placeBoundary(homeLevel, existingHome);
+            }
             player.sendSystemMessage(Component.literal("§d§lCHAOS SPELLS — ПАМЯТКА НОВИЧКА"));
             player.sendSystemMessage(Component.literal("§fСобытия происходят автоматически. Команды: §e/chaos list §f— список, §e/chaos stats §f— статистика."));
             player.sendSystemMessage(Component.literal("§6БАНК И ИПОТЕКА: §e/chaos home claim §f— оформить дом (3 алмаза)."));
@@ -127,11 +132,18 @@ public final class MortgageSystem {
         ServerTickEvents.END_SERVER_TICK.register(MortgageSystem::tick);
     }
 
-    private static void spawnBanker(MinecraftServer server, ServerPlayer player) {
-        String command = """
-            execute unless entity @e[type=minecraft:villager,tag=chaos_banker] run execute at %s run summon minecraft:villager ~ ~ ~ {Tags:["chaos_banker"],NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,CustomName:'{"text":"БАНКИР","color":"gold","bold":true}',CustomNameVisible:1b}
-            """.formatted(player.getGameProfile().name());
-        server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
+    private static void spawnBanker(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        BlockPos spawn = level.getSharedSpawnPos();
+        double x = spawn.getX() + 0.5;
+        double y = spawn.getY() + 1.0;
+        double z = spawn.getZ() + 0.5;
+        String command = "execute in minecraft:overworld positioned " + x + " " + y + " " + z
+            + " unless entity @e[type=minecraft:villager,tag=chaos_banker,distance=..128]"
+            + " run summon minecraft:villager ~ ~ ~ {Tags:[\"chaos_banker\"],NoAI:1b,Invulnerable:1b,"
+            + "PersistenceRequired:1b,CustomName:'{\"text\":\"БАНКИР\",\"color\":\"gold\",\"bold\":true}',CustomNameVisible:1b}";
+        server.getCommands().performPrefixedCommand(
+            server.createCommandSourceStack().withSuppressedOutput(), command);
     }
 
     private static int claim(ServerPlayer player) {
@@ -156,6 +168,7 @@ public final class MortgageSystem {
             pos.getX(), pos.getY(), pos.getZ(), player.level().getGameTime() + PERIOD_TICKS, 0);
         HOMES.add(home);
         placeOwnerSign(player, home);
+        placeBoundary((ServerLevel) player.level(), home);
         save();
         player.sendSystemMessage(Component.literal("§aДом зарегистрирован! Списано 3 алмаза. Первый платёж 3 алмаза через 20 минут."));
         player.sendSystemMessage(Component.literal("§7Защищён участок радиусом 8 блоков вокруг таблички. Не ломай табличку."));
@@ -228,6 +241,7 @@ public final class MortgageSystem {
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         ServerLevel level = findLevel(server, home.dimension);
         if (level != null) {
+            clearBoundary(level, home);
             for (int x = home.x - 5; x <= home.x + 5; x++) {
                 for (int y = home.y; y <= home.y + 7; y++) {
                     for (int z = home.z - 5; z <= home.z + 5; z++) {
@@ -280,6 +294,54 @@ public final class MortgageSystem {
                 && pos.getY() >= home.y - 2 && pos.getY() <= home.y + 8) return true;
         }
         return false;
+    }
+
+    private static void placeBoundary(ServerLevel level, Home home) {
+        int minX = home.x - PLOT_RADIUS;
+        int maxX = home.x + PLOT_RADIUS;
+        int minZ = home.z - PLOT_RADIUS;
+        int maxZ = home.z + PLOT_RADIUS;
+        int y = home.y;
+
+        for (int x = minX; x <= maxX; x++) {
+            placeBoundaryCarpet(level, new BlockPos(x, y, minZ));
+            placeBoundaryCarpet(level, new BlockPos(x, y, maxZ));
+        }
+        for (int z = minZ + 1; z < maxZ; z++) {
+            placeBoundaryCarpet(level, new BlockPos(minX, y, z));
+            placeBoundaryCarpet(level, new BlockPos(maxX, y, z));
+        }
+    }
+
+    private static void placeBoundaryCarpet(ServerLevel level, BlockPos pos) {
+        BlockPos below = pos.below();
+        if (level.getBlockState(pos).isAir()
+            && level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) {
+            level.setBlock(pos, Blocks.RED_CARPET.defaultBlockState(), 3);
+        }
+    }
+
+    private static void clearBoundary(ServerLevel level, Home home) {
+        int minX = home.x - PLOT_RADIUS;
+        int maxX = home.x + PLOT_RADIUS;
+        int minZ = home.z - PLOT_RADIUS;
+        int maxZ = home.z + PLOT_RADIUS;
+        int y = home.y;
+
+        for (int x = minX; x <= maxX; x++) {
+            clearBoundaryCarpet(level, new BlockPos(x, y, minZ));
+            clearBoundaryCarpet(level, new BlockPos(x, y, maxZ));
+        }
+        for (int z = minZ + 1; z < maxZ; z++) {
+            clearBoundaryCarpet(level, new BlockPos(minX, y, z));
+            clearBoundaryCarpet(level, new BlockPos(maxX, y, z));
+        }
+    }
+
+    private static void clearBoundaryCarpet(ServerLevel level, BlockPos pos) {
+        if (level.getBlockState(pos).is(Blocks.RED_CARPET)) {
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+        }
     }
 
     private static void placeOwnerSign(ServerPlayer player, Home home) {
