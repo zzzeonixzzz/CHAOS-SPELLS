@@ -36,6 +36,8 @@ public class CHAOSSPELLS implements ModInitializer {
     private int totalEvents = 0;
     private final int[] recentIndices = {-1, -1, -1, -1, -1};
     private String lastEvent = "Пока нет";
+    private int herobrineTicks = 0;
+    private int herobrineLookTicks = 0;
 
     private record Spell(String name, String... commands) {}
 
@@ -124,6 +126,7 @@ public class CHAOSSPELLS implements ModInitializer {
         new Spell("ЛЕГЕНДА: Мега-бонус", "give @a minecraft:diamond_block 2", "give @a minecraft:enchanted_golden_apple 1", "experience add @a 50 points"),
         new Spell("ЛЕГЕНДА: Хаос-марафон", "effect give @a minecraft:speed 120 2 true", "effect give @a minecraft:jump_boost 120 3 true", "effect give @a minecraft:resistance 120 1 true", "give @a minecraft:firework_rocket 32"),
         new Spell("СЕКРЕТ: Двойная легенда", "give @a minecraft:diamond 5", "effect give @a minecraft:strength 120 2 true", "effect give @a minecraft:glowing 120 0 true", "execute at @a run particle minecraft:totem_of_undying ~ ~1 ~ 1 1 1 0.2 100 force"),
+        new Spell("ХЕРОБРИН СЛЕДИТ ЗА ТОБОЙ", "execute at @a run summon minecraft:zombie ~ ~ ~-12 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"chaos_herobrine\"],CustomName:'{\"text\":\"ХЕРОБРИН\"}',CustomNameVisible:1b}"),
         new Spell("Метеоритный дождь", "execute at @a run particle minecraft:flame ~ ~12 ~ 2 1 2 0.02 35 force", "execute at @a run particle minecraft:smoke ~ ~12 ~ 2 1 2 0.02 25 force", "execute at @a run summon minecraft:falling_block ~3 ~18 ~ {BlockState:{Name:'minecraft:magma_block'},Time:1}", "execute at @a run summon minecraft:falling_block ~-3 ~18 ~ {BlockState:{Name:'minecraft:magma_block'},Time:1}", "execute at @a run summon minecraft:falling_block ~ ~20 ~ {BlockState:{Name:'minecraft:magma_block'},Time:1}")
     };
 
@@ -192,6 +195,18 @@ public class CHAOSSPELLS implements ModInitializer {
                 launchRandomSpell(server);
                 ticksLeft = intervalSeconds * 20;
             }
+            if (herobrineTicks > 0) {
+                herobrineTicks--;
+                herobrineLookTicks--;
+                if (herobrineLookTicks <= 0) {
+                    runServerCommand(server, "execute as @e[tag=chaos_herobrine] at @s run tp @s ~ ~ ~ facing entity @p eyes");
+                    herobrineLookTicks = 20;
+                }
+                if (herobrineTicks == 0) {
+                    runServerCommand(server, "kill @e[tag=chaos_herobrine]");
+                    server.getPlayerList().broadcastSystemMessage(Component.literal("§7Херобрин исчез..."), false);
+                }
+            }
             if (counterEnabled && ticksLeft % 20 == 0) updateActionBar(server);
         });
     }
@@ -245,6 +260,10 @@ public class CHAOSSPELLS implements ModInitializer {
     }
 
     private void launchRandomSpell(MinecraftServer server) {
+        if (herobrineTicks > 0) {
+            runServerCommand(server, "kill @e[tag=chaos_herobrine]");
+            herobrineTicks = 0;
+        }
         int index = chooseEvent();
         recentIndices[recentPosition] = index;
         recentPosition = (recentPosition + 1) % RECENT_MEMORY;
@@ -254,13 +273,22 @@ public class CHAOSSPELLS implements ModInitializer {
 
         server.getPlayerList().broadcastSystemMessage(Component.literal("§5§l[CHAOS SPELLS] " + rarityName(index) + " §8» §f" + spell.name() + "!"), false);
 
-        if (index == 50) {
+        if (spell.name().equals("ХЕРОБРИН СЛЕДИТ ЗА ТОБОЙ")) {
+            herobrineTicks = 2400;
+            herobrineLookTicks = 20;
+            runSpellCommands(server, spell);
+            server.getPlayerList().broadcastSystemMessage(Component.literal("§8Кто-то наблюдает за вами из темноты... §7(2 минуты)"), false);
+        } else if (index == 50) {
             int second = chooseEvent();
             runSpellCommands(server, SPELLS[second]);
             server.getPlayerList().broadcastSystemMessage(Component.literal("§dВторое заклинание: §f" + SPELLS[second].name() + "!"), false);
         } else {
             runSpellCommands(server, spell);
         }
+    }
+
+    private void runServerCommand(MinecraftServer server, String command) {
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command);
     }
 
     private void runSpellCommands(MinecraftServer server, Spell spell) {
